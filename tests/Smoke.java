@@ -18,6 +18,7 @@ public class Smoke {
     }
     static void check(boolean ok) {if (!ok) throw new AssertionError();}
     public static void main(String[] args) throws Exception {
+        AlertSmoke.main(args);
         Status s = new Status();
         try (var ep = new Endpoint(0, key, s)) {
             base = "http://127.0.0.1:" + ep.port();

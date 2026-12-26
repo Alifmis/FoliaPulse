@@ -14,12 +14,15 @@ public final class FoliaPulse extends JavaPlugin implements Listener {
     private final ConcurrentHashMap<UUID, Entry> online = new ConcurrentHashMap<>();
     private final Status status = new Status();
     private Endpoint endpoint;
+    private BarkAlerts alerts;
+    private volatile Alerts.Pulse heartbeat = new Alerts.Pulse(null, System.nanoTime());
     private long lastTick;
 
     static final class Entry {
         final Player player;
         final String name;
         volatile Status.Sample sample;
+        volatile long lastCheck = System.nanoTime();
         Entry(Player p) { player = p; name = p.getName(); }
     }
 
@@ -49,9 +52,32 @@ public final class FoliaPulse extends JavaPlugin implements Listener {
             long now = System.nanoTime();
             Double global = lastTick == 0 ? null : Status.rate(100_000_000_000.0 / (now - lastTick));
             lastTick = now;
+            heartbeat = new Alerts.Pulse(global, now);
             status.publish(global, getServer().getMaxPlayers(), online.values().stream()
                 .map(e -> new Status.Row(e.name, e.sample)).toList());
         }, 1, 100);
+        try {
+            var file = new java.io.File(getDataFolder(), "alerts.yml");
+            if (!file.exists()) saveResource("alerts.yml", false);
+            var settings = new org.bukkit.configuration.file.YamlConfiguration();
+            settings.load(file);
+            if (settings.getBoolean("enabled", false)) {
+                var rule = new Alerts(settings.getDouble("low-tps", 16), settings.getDouble("recover-tps", 19),
+                    settings.getInt("low-seconds", 15), settings.getInt("recover-seconds", 30));
+                alerts = new BarkAlerts(settings.getString("device-key", "").trim(), getLogger(), rule, () -> {
+                    var regions = online.values().stream().map(e -> {
+                        long checked = e.lastCheck;
+                        var v = e.sample;
+                        return new Alerts.Pulse(v == null ? null : v.tps(), checked);
+                    }).toList();
+                    return new Alerts.Frame(heartbeat, regions, warned.get());
+                });
+                alerts.start(settings.getBoolean("test-on-start", false));
+                getLogger().info("FoliaPulse Bark monitoring enabled.");
+            }
+        } catch (Exception invalid) {
+            getLogger().warning("Bark disabled. Check alerts.yml syntax, device-key and thresholds.");
+        }
         getLogger().info("Listening on 127.0.0.1:" + port + "/status. Private token in FoliaPulse/config.yml");
     }
 
@@ -75,6 +101,7 @@ public final class FoliaPulse extends JavaPlugin implements Listener {
                 double[] values = getServer().getRegionTPS(p.getLocation());
                 entry.sample = values == null || values.length < 3 ? null :
                     new Status.Sample(Status.rate(values[0]), Status.rate(values[2]), System.nanoTime());
+                entry.lastCheck = System.nanoTime();
             } catch (NoSuchMethodError | UnsupportedOperationException unavailable) {
                 task.cancel();
                 if (warned.compareAndSet(false, true))
@@ -86,6 +113,7 @@ public final class FoliaPulse extends JavaPlugin implements Listener {
     private final java.util.concurrent.atomic.AtomicBoolean warned = new java.util.concurrent.atomic.AtomicBoolean();
 
     @Override public void onDisable() {
+        if (alerts != null) alerts.close();
         if (endpoint != null) endpoint.close();
         online.clear();
     }

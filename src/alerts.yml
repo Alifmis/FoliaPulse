@@ -1,0 +1,10 @@
+# FoliaPulse 1.1. Turn on only after supplying your own api.day.app device key.
+enabled: false
+device-key: ''
+# If true, send a single test notification at each server start.
+test-on-start: false
+# Trigger below low-tps. Clear at or above recover-tps.
+low-tps: 16.0
+low-seconds: 15
+recover-tps: 19.0
+recover-seconds: 30
