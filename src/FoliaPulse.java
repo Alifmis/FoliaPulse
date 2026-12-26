@@ -3,7 +3,7 @@ package dev.erd.pulse;
 import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.Base64;
-import java.util.UUID;
+import org.bukkit.Server;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
@@ -11,7 +11,9 @@ import org.bukkit.event.player.*;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FoliaPulse extends JavaPlugin implements Listener {
-    private final ConcurrentHashMap<UUID, Entry> online = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<BotRoster.Ref<Player>, Entry> online = new ConcurrentHashMap<>();
+    private BotRoster<Player> roster;
+    private boolean rosterFailed;
     private final Status status = new Status();
     private Endpoint endpoint;
     private BarkAlerts alerts;
@@ -19,11 +21,11 @@ public final class FoliaPulse extends JavaPlugin implements Listener {
     private long lastTick;
 
     static final class Entry {
-        final Player player;
-        final String name;
+        volatile boolean bot;
+        volatile String name;
         volatile Status.Sample sample;
         volatile long lastCheck = System.nanoTime();
-        Entry(Player p) { player = p; name = p.getName(); }
+        Entry(boolean bot) { this.bot = bot; name = bot ? "Bot" : "Player"; }
     }
 
     @Override public void onEnable() {
@@ -47,14 +49,21 @@ public final class FoliaPulse extends JavaPlugin implements Listener {
             throw new IllegalStateException("Cannot listen on 127.0.0.1:" + port, ex);
         }
         getServer().getPluginManager().registerEvents(this, this);
-        for (Player p : getServer().getOnlinePlayers()) track(p);
+        try {
+            roster = new BotRoster<>(Server.class, getServer(), Player.class);
+            getLogger().info("Leaves BotManager detected. Tracking /bot players.");
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            getLogger().warning("Leaves BotManager unavailable. Monitoring regular players only.");
+        }
+        for (Player p : getServer().getOnlinePlayers()) track(p, false);
         getServer().getGlobalRegionScheduler().runAtFixedRate(this, task -> {
             long now = System.nanoTime();
             Double global = lastTick == 0 ? null : Status.rate(100_000_000_000.0 / (now - lastTick));
             lastTick = now;
             heartbeat = new Alerts.Pulse(global, now);
+            reconcileBots();
             status.publish(global, getServer().getMaxPlayers(), online.values().stream()
-                .map(e -> new Status.Row(e.name, e.sample)).toList());
+                .map(e -> new Status.Row(e.name, e.sample, e.bot)).toList());
         }, 1, 100);
         try {
             var file = new java.io.File(getDataFolder(), "alerts.yml");
@@ -82,33 +91,58 @@ public final class FoliaPulse extends JavaPlugin implements Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void join(PlayerJoinEvent event) { track(event.getPlayer()); }
+    public void join(PlayerJoinEvent event) { track(event.getPlayer(), false); }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void quit(PlayerQuitEvent event) {
-        Player p = event.getPlayer();
-        online.computeIfPresent(p.getUniqueId(), (id, entry) -> entry.player == p ? null : entry);
+        online.remove(new BotRoster.Ref<>(event.getPlayer()));
     }
 
-    private void track(Player p) {
-        UUID id = p.getUniqueId();
-        Entry entry = new Entry(p);
-        online.put(id, entry);
+    private void reconcileBots() {
+        if (roster == null) return;
+        try {
+            var live = roster.snapshot();
+            online.forEach((id, entry) -> {
+                if (entry.bot && !live.contains(id)) online.remove(id, entry);
+            });
+            for (var id : live) track(id.player(), true);
+            if (rosterFailed) getLogger().info("Leaves bot tracking recovered.");
+            rosterFailed = false;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            if (!rosterFailed) getLogger().warning("Cannot update Leaves bots; retrying: " + unavailable.getClass().getSimpleName());
+            rosterFailed = true;
+        }
+    }
+
+    private void track(Player p, boolean bot) {
+        var id = new BotRoster.Ref<>(p);
+        Entry entry = new Entry(bot);
+        Entry existing = online.putIfAbsent(id, entry);
+        if (existing != null) {
+            if (bot) existing.bot = true;
+            return;
+        }
         Runnable retire = () -> online.remove(id, entry);
-        var scheduled = p.getScheduler().runAtFixedRate(this, task -> {
-            if (online.get(id) != entry) { task.cancel(); return; }
-            try {
-                double[] values = getServer().getRegionTPS(p.getLocation());
-                entry.sample = values == null || values.length < 3 ? null :
-                    new Status.Sample(Status.rate(values[0]), Status.rate(values[2]), System.nanoTime());
-                entry.lastCheck = System.nanoTime();
-            } catch (NoSuchMethodError | UnsupportedOperationException unavailable) {
-                task.cancel();
-                if (warned.compareAndSet(false, true))
-                    getLogger().warning("Region TPS API unavailable on this build. Player TPS will be blank.");
-            }
-        }, retire, 1, 60);
-        if (scheduled == null) retire.run();
+        try {
+            var scheduled = p.getScheduler().runAtFixedRate(this, task -> {
+                if (online.get(id) != entry) { task.cancel(); return; }
+                try {
+                    entry.name = p.getName();
+                    double[] values = getServer().getRegionTPS(p.getLocation());
+                    entry.sample = values == null || values.length < 3 ? null :
+                        new Status.Sample(Status.rate(values[0]), Status.rate(values[2]), System.nanoTime());
+                    entry.lastCheck = System.nanoTime();
+                } catch (NoSuchMethodError | UnsupportedOperationException unavailable) {
+                    task.cancel();
+                    if (warned.compareAndSet(false, true))
+                        getLogger().warning("Region TPS API unavailable on this build. Player TPS will be blank.");
+                }
+            }, retire, 1, 60);
+            if (scheduled == null) retire.run();
+        } catch (RuntimeException | LinkageError ex) {
+            retire.run();
+            throw ex;
+        }
     }
     private final java.util.concurrent.atomic.AtomicBoolean warned = new java.util.concurrent.atomic.AtomicBoolean();
 

@@ -1,4 +1,4 @@
-# FoliaPulse 1.1.1. Turn on only after supplying your own api.day.app device key.
+# FoliaPulse 1.1.2. Turn on only after supplying your own api.day.app device key.
 enabled: false
 device-key: ''
 # If true, send a single test notification at each server start.

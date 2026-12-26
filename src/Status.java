@@ -7,11 +7,13 @@ import java.util.List;
 
 final class Status {
     record Sample(Double tps, Double minute, long nanos) {}
-    record Row(String name, Sample sample) {}
-    record PlayerRate(String name, Double tps, Double minute) {}
+    record Row(String name, Sample sample, boolean bot) {
+        Row(String name, Sample sample) { this(name, sample, false); }
+    }
+    record PlayerRate(String name, Double tps, Double minute, boolean bot) {}
     record Snapshot(long timestamp, Double global, int max, List<Row> rows) {}
     record Report(int schema, long timestamp, boolean stale, Double global, Double minimum,
-                  int sampled, int online, int max, List<PlayerRate> players) {}
+                  int sampled, int online, int max, List<PlayerRate> players, int humans, int bots) {}
     private static final Gson JSON = new GsonBuilder().serializeNulls().create();
     private volatile Snapshot snapshot;
 
@@ -28,12 +30,15 @@ final class Status {
         boolean stale = System.currentTimeMillis() - s.timestamp > 15000;
         List<PlayerRate> players = s.rows.stream().map(row -> {
             Sample v = row.sample;
+            String display = row.bot ? "[假人] " + row.name : row.name;
             if (stale || v == null || now - v.nanos > 15000000000L)
-                return new PlayerRate(row.name, null, null);
-            return new PlayerRate(row.name, v.tps, v.minute);
+                return new PlayerRate(display, null, null, row.bot);
+            return new PlayerRate(display, v.tps, v.minute, row.bot);
         }).sorted(Comparator.comparing(PlayerRate::name, String.CASE_INSENSITIVE_ORDER)).toList();
         var stats = players.stream().filter(p -> p.tps != null).mapToDouble(PlayerRate::tps).summaryStatistics();
+        int bots = (int) players.stream().filter(PlayerRate::bot).count();
         return JSON.toJson(new Report(1, s.timestamp, stale, stale ? null : s.global,
-            stats.getCount() == 0 ? null : stats.getMin(), (int) stats.getCount(), players.size(), s.max, players));
+            stats.getCount() == 0 ? null : stats.getMin(), (int) stats.getCount(), players.size(), s.max, players,
+            players.size() - bots, bots));
     }
 }

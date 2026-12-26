@@ -215,6 +215,42 @@ async function main() {
   if (result===2 && await setup()) await live()
   if (result===3) Keychain.remove(KEY)
 }
-await main()
-Script.complete()
+if (config.widgetFamily === "accessoryRectangular") {
+  const d = await readStatus()
+  const w = new ListWidget()
+  w.setPadding(2, 6, 2, 6)
+  w.addAccessoryWidgetBackground = true
+  w.refreshAfterDate = new Date(Date.now() + 300000)
+  const url = URLScheme.forRunningScript()
+  w.url = url + (url.includes("?") ? "&" : "?") + "live=1"
 
+  w.addSpacer()
+  const top = line(w)
+  label(top, prefs ? prefs.title : "FoliaPulse", 12, white)
+  top.addSpacer(6)
+  top.addSpacer()
+  if (d.error || d.stale) {
+    w.addSpacer(3)
+    label(w, d.stale ? "采样停滞" : "连接失败", 15, white)
+    label(w, "轻点查看详情", 11, white)
+  } else {
+    const t = new Date(d.timestamp)
+    const two = n => String(n).padStart(2, "0")
+    label(top, two(t.getHours()) + ":" + two(t.getMinutes()), 11, white, true)
+    w.addSpacer(2)
+    const nums = line(w)
+    label(nums, d.online + "/" + d.max, 17, white, true)
+    nums.addSpacer(5)
+    nums.addSpacer()
+    label(nums, rate(d.online ? d.minimum : d.global), 17, white, true)
+    const info = line(w)
+    label(info, "在线人数", 10, white)
+    info.addSpacer()
+    label(info, d.online ? "区域最低 TPS" : "全局估算 TPS", 10, white)
+  }
+  w.addSpacer()
+  Script.setWidget(w)
+} else {
+  await main()
+}
+Script.complete()

@@ -45,6 +45,24 @@ const run=async()=>await vm.runInNewContext('(async()=>{'+file+'\n})()',ctx)
     assert(output.text.includes('17.50'));assert(output.url.endsWith('&live=1'))
     if(size!=='small')assert(output.text.some(s=>s.includes('Amy')))
   }
+  ctx.config.widgetFamily='accessoryRectangular'
+  await run()
+  assert(output.addAccessoryWidgetBackground && output.url.endsWith('&live=1'))
+  assert(output.text.includes('17.50') && output.text.includes('2/45') && output.text.includes('区域最低 TPS') && !output.text.includes('Amy'))
+  Object.assign(sample,{online:0,players:[],minimum:null,sampled:0,max:100})
+  await run()
+  assert(output.text.includes('19.98') && output.text.includes('0/100') && output.text.includes('全局估算 TPS'))
+  sample.stale=true
+  await run()
+  assert(output.text.includes('采样停滞') && !output.text.includes('19.98'))
+  sample.stale=false
+  const original=ctx.Request
+  ctx.Request=class{async loadString(){throw Error('offline')}}
+  await run()
+  assert(output.text.includes('连接失败'))
+  ctx.Request=original
+  ctx.config.widgetFamily='large'
+  console.log('PASS rectangular lock screen, tap, occupied, empty, stale, offline')
   Object.assign(sample,{online:0,players:[],minimum:null,sampled:0})
   await run()
   assert(output.text.includes('19.98'))
@@ -56,3 +74,4 @@ const run=async()=>await vm.runInNewContext('(async()=>{'+file+'\n})()',ctx)
   assert(output.text.includes('暂无数据'))
   console.log('PASS JS syntax, mocked setup, live view DOM updates, 3 widget sizes, empty server, stale and offline')
 })().catch(err=>{console.error(err);process.exitCode=1})
+
