@@ -34,7 +34,8 @@ final class Status {
             if (stale || v == null || now - v.nanos > 15000000000L)
                 return new PlayerRate(display, null, null, row.bot);
             return new PlayerRate(display, v.tps, v.minute, row.bot);
-        }).sorted(Comparator.comparing(PlayerRate::name, String.CASE_INSENSITIVE_ORDER)).toList();
+        }).sorted(Comparator.comparing(PlayerRate::bot)
+            .thenComparing(PlayerRate::name, String.CASE_INSENSITIVE_ORDER)).toList();
         var stats = players.stream().filter(p -> p.tps != null).mapToDouble(PlayerRate::tps).summaryStatistics();
         int bots = (int) players.stream().filter(PlayerRate::bot).count();
         return JSON.toJson(new Report(1, s.timestamp, stale, stale ? null : s.global,

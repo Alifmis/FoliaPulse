@@ -38,6 +38,14 @@ public class BotSmoke {
         var report=JsonParser.parseString(status.json()).getAsJsonObject();
         check(report.get("minimum").getAsDouble()==8.0 && report.get("humans").getAsInt()==1
             && report.get("bots").getAsInt()==1 && report.get("online").getAsInt()==2);
+        status.publish(20.,100,List.of(slow, new Status.Row("小明",null), human,
+            new Status.Row("aLex",null), new Status.Row("Alpha",null,true)));
+        var mixed=JsonParser.parseString(status.json()).getAsJsonObject();
+        var names=mixed.getAsJsonArray("players").asList().stream()
+            .map(e->e.getAsJsonObject().get("name").getAsString()).toList();
+        check(names.equals(List.of("aLex","Steve","小明","[假人] Alpha","[假人] iron")));
+        check(mixed.get("minimum").getAsDouble()==8.0 && mixed.get("sampled").getAsInt()==2);
+        System.out.println("PASS human-first API order, alphabetical groups, missing samples, bot minimum.");
         status.publish(20.,100,List.of(slow));
         var alone=JsonParser.parseString(status.json()).getAsJsonObject();
         check(alone.get("humans").getAsInt()==0 && alone.get("online").getAsInt()==1);

@@ -1,4 +1,4 @@
-// Scriptable · FoliaPulse 1.0 · 首次在 App 内运行以连接服务器
+// Scriptable · FoliaPulse 1.1.3 · 首次在 App 内运行以连接服务器
 const KEY = "dev.erd.foliapulse.v1." + Script.name()
 const mint = "#72E4BD", white = "#F1F7F7", dim = "#9CB4C2", gold = "#FFBE80"
 let prefs = Keychain.contains(KEY) ? JSON.parse(Keychain.get(KEY)) : null
@@ -17,6 +17,8 @@ async function readStatus() {
     const d = JSON.parse(raw)
     if (d.schema !== 1 || !Array.isArray(d.players) || d.players.length !== d.online ||
         !Number.isFinite(d.timestamp)) return {error:"状态接口格式不符"}
+    // 兼容 1.1.2 的名单，保留每组原有的姓名顺序。
+    d.players.sort((a, b) => Number(!!a.bot) - Number(!!b.bot))
     return d
   } catch (_) { return {error:"连接失败，请检查私网和地址"} }
 }
