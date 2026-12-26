@@ -62,7 +62,7 @@ public final class FoliaPulse extends JavaPlugin implements Listener {
             var settings = new org.bukkit.configuration.file.YamlConfiguration();
             settings.load(file);
             if (settings.getBoolean("enabled", false)) {
-                var rule = new Alerts(settings.getDouble("low-tps", 16), settings.getDouble("recover-tps", 19),
+                var rule = new Alerts(settings.getDouble("low-tps", 10), settings.getDouble("recover-tps", 19),
                     settings.getInt("low-seconds", 15), settings.getInt("recover-seconds", 30));
                 alerts = new BarkAlerts(settings.getString("device-key", "").trim(), getLogger(), rule, () -> {
                     var regions = online.values().stream().map(e -> {

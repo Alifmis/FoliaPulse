@@ -16,12 +16,13 @@ public class AlertSmoke {
     }
     static void check(boolean ok){if(!ok) throw new AssertionError();}
     public static void main(String[] args) throws Exception {
-        var a = new Alerts(16,19,15,30);
+        var a = new Alerts(10,19,15,30);
+        for(int i=-40;i<0;i++) check(a.step(t(i),frame(i,10.,10.))==null);
         for(int i=0;i<15;i++) check(a.step(t(i),frame(i,20.,9.))==null);
-        check(a.step(t(15),frame(15,20.,16.))==null);
-        for(int i=16;i<31;i++) check(a.step(t(i),frame(i,20.,10.))==null);
-        var msg=a.step(t(31),frame(31,20.,10.));
-        check(msg.body().contains("10.00") && msg.body().contains("区域"));
+        check(a.step(t(15),frame(15,20.,10.))==null);
+        for(int i=16;i<31;i++) check(a.step(t(i),frame(i,20.,9.99))==null);
+        var msg=a.step(t(31),frame(31,20.,9.99));
+        check(msg.body().contains("9.99") && msg.body().contains("10.00") && msg.body().contains("区域"));
         for(int i=32;i<60;i++) check(a.step(t(i),frame(i,20.,8.))==null);
         for(int i=60;i<89;i++) check(a.step(t(i),frame(i,20.,20.))==null);
         check(a.step(t(89),frame(89,20.,null))==null);
@@ -32,8 +33,8 @@ public class AlertSmoke {
         check(a.step(t(201),frame(201,20.,20.))==null);
         check(a.step(t(221),frame(201,20.,20.)).title().contains("停滞"));
         check(a.step(t(222),idle)==null);
-        for(int i=223;i<238;i++) check(a.step(t(i),frame(i,12.,20.))==null);
-        check(a.step(t(238),frame(238,12.,20.)).body().contains("全局"));
+        for(int i=223;i<238;i++) check(a.step(t(i),frame(i,9.,20.))==null);
+        check(a.step(t(238),frame(238,9.,20.)).body().contains("全局"));
         check(a.step(t(239),idle)==null);
         check(a.step(t(240),frame(240,20.,20.))==null);
         check(a.step(t(260),new Alerts.Frame(new Alerts.Pulse(20.,t(260)),
